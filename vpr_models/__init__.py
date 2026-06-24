@@ -28,9 +28,16 @@ def get_model(method, backbone=None, descriptors_dimension=None):
     elif method == "convap":
         model = convap.get_convap(descriptors_dimension=descriptors_dimension)
     elif method == "eigenplaces":
-        model = torch.hub.load(
-            "gmberton/eigenplaces", "get_trained_model", backbone=backbone, fc_output_dim=descriptors_dimension
-        )
+        import os
+        local_repo = os.path.expanduser("~/.cache/torch/hub/gmberton_eigenplaces_main")
+        if os.path.isdir(local_repo):
+            model = torch.hub.load(
+                local_repo, "get_trained_model", source="local", backbone=backbone, fc_output_dim=descriptors_dimension
+            )
+        else:
+            model = torch.hub.load(
+                "gmberton/eigenplaces", "get_trained_model", backbone=backbone, fc_output_dim=descriptors_dimension
+            )
     elif method == "eigenplaces-indoor":
         model = torch.hub.load(
             "Enrico-Chiavassa/Indoor-VPR", "get_trained_model", backbone=backbone, fc_output_dim=descriptors_dimension

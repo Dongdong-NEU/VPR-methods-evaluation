@@ -51,8 +51,28 @@ def parse_arguments():
         help="_",
     )
     parser.add_argument("--descriptors_dimension", type=int, default=None, help="_")
-    parser.add_argument("--database_folder", type=str, required=True, help="path/to/database")
-    parser.add_argument("--queries_folder", type=str, required=True, help="path/to/queries")
+    parser.add_argument("--database_folder", type=str, default=None, help="path/to/database")
+    parser.add_argument("--queries_folder", type=str, default=None, help="path/to/queries")
+
+    # Cross-lane evaluation (mutually exclusive with database_folder/queries_folder)
+    parser.add_argument(
+        "--cross_lane_folder", type=str, default=None,
+        help="root folder for cross-lane test data (contains left/ and right/ subdirs)",
+    )
+    parser.add_argument(
+        "--camera", type=str, default="all", choices=["camera_1", "camera_4", "all"],
+        help="which camera to evaluate (camera_1, camera_4, or all)",
+    )
+    parser.add_argument("--horizontal_threshold", type=float, default=6.0,
+                        help="horizontal distance threshold (meters) for cross-lane positive matching")
+    parser.add_argument("--height_threshold", type=float, default=1.0,
+                        help="height difference threshold (meters) for cross-lane positive matching")
+    parser.add_argument("--use_custom_transform", action="store_true",
+                        help="use ParkingEvalTransform (Resize+CenterCrop+Scale) for cross-lane images")
+    parser.add_argument("--crop_width", type=int, default=1440, help="crop width for ParkingEvalTransform")
+    parser.add_argument("--crop_height", type=int, default=800, help="crop height for ParkingEvalTransform")
+    parser.add_argument("--crop_top", type=int, default=0, help="crop top offset for ParkingEvalTransform")
+    parser.add_argument("--final_scale", type=float, default=0.5, help="scale factor after cropping")
     parser.add_argument("--num_workers", type=int, default=4, help="_")
     parser.add_argument(
         "--batch_size", type=int, default=4, help="set to 1 if database images may have different resolution"
@@ -97,7 +117,14 @@ def parse_arguments():
     )
     args = parser.parse_args()
 
-    args.use_labels = not args.no_labels
+    if args.cross_lane_folder:
+        if args.database_folder or args.queries_folder:
+            raise ValueError("--cross_lane_folder is mutually exclusive with --database_folder / --queries_folder")
+        args.use_labels = True
+    else:
+        if not args.database_folder or not args.queries_folder:
+            raise ValueError("Either --cross_lane_folder or both --database_folder and --queries_folder are required")
+        args.use_labels = not args.no_labels
 
     if args.method == "netvlad":
         if args.backbone not in [None, "VGG16"]:
@@ -246,6 +273,13 @@ def parse_arguments():
     elif args.method == "edtformer":
         args.backbone = "Dinov2"
         args.descriptors_dimension = 4096
+
+    if args.use_custom_transform and args.image_size:
+        import warnings
+        warnings.warn(
+            f"--use_custom_transform overrides --image_size ({args.image_size}). "
+            f"Method '{args.method}' may require specific input sizes — verify output validity."
+        )
 
     if args.image_size and len(args.image_size) > 2:
         raise ValueError(
