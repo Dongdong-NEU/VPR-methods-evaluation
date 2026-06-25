@@ -12,7 +12,54 @@ except ModuleNotFoundError:
     )
 
 
-def get_model(method, backbone=None, descriptors_dimension=None):
+def _build_eigenplaces_from_checkpoint(backbone, fc_output_dim, checkpoint_path, local_repo):
+    """Build EigenPlaces model architecture without downloading any pretrained weights,
+    then load the user-supplied checkpoint."""
+    import sys, torchvision
+    from torch import nn
+
+    CHANNELS = {"ResNet18": 512, "ResNet50": 2048, "ResNet101": 2048, "ResNet152": 2048, "VGG16": 512}
+    assert backbone in CHANNELS, f"backbone must be one of {list(CHANNELS.keys())}"
+
+    if local_repo not in sys.path:
+        sys.path.insert(0, local_repo)
+    from eigenplaces_model.layers import Flatten, L2Norm, GeM
+
+    if backbone.startswith("ResNet"):
+        base = getattr(torchvision.models, backbone.lower())()
+        layers = list(base.children())[:-2]
+    elif backbone == "VGG16":
+        base = torchvision.models.vgg16()
+        layers = list(base.features.children())[:-2]
+    backbone_net = nn.Sequential(*layers)
+
+    aggregation = nn.Sequential(
+        L2Norm(), GeM(), Flatten(),
+        nn.Linear(CHANNELS[backbone], fc_output_dim),
+        L2Norm(),
+    )
+
+    class _EigenPlacesModel(nn.Module):
+        def __init__(self, bb, agg):
+            super().__init__()
+            self.backbone = bb
+            self.aggregation = agg
+        def forward(self, x):
+            x = self.backbone(x)
+            x = self.aggregation(x)
+            return x
+
+    model = _EigenPlacesModel(backbone_net, aggregation)
+
+    state_dict = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
+        state_dict = state_dict["model_state_dict"]
+    model.load_state_dict(state_dict)
+    model.eval()
+    return model
+
+
+def get_model(method, backbone=None, descriptors_dimension=None, checkpoint=None):
     if method == "sfrs":
         model = sfrs.SFRSModel()
     elif method == "apgem":
@@ -28,9 +75,11 @@ def get_model(method, backbone=None, descriptors_dimension=None):
     elif method == "convap":
         model = convap.get_convap(descriptors_dimension=descriptors_dimension)
     elif method == "eigenplaces":
-        import os
+        import os, sys
         local_repo = os.path.expanduser("~/.cache/torch/hub/gmberton_eigenplaces_main")
-        if os.path.isdir(local_repo):
+        if checkpoint:
+            model = _build_eigenplaces_from_checkpoint(backbone, descriptors_dimension, checkpoint, local_repo)
+        elif os.path.isdir(local_repo):
             model = torch.hub.load(
                 local_repo, "get_trained_model", source="local", backbone=backbone, fc_output_dim=descriptors_dimension
             )
@@ -70,7 +119,20 @@ def get_model(method, backbone=None, descriptors_dimension=None):
         model = dinomix.get_dino_mix()
 
     elif method == "edtformer":
-        model = torch.hub.load('Tong-Jin01/EDTformer', 'EDTformer')
+        import os, sys
+        local_weight = "trained_models/edtformer/EDTformer.pth"
+        hub_repo_dir = os.path.expanduser("~/.cache/torch/hub/Tong-Jin01_EDTformer_main")
+        if os.path.exists(hub_repo_dir) and os.path.exists(local_weight):
+            if hub_repo_dir not in sys.path:
+                sys.path.insert(0, hub_repo_dir)
+            from network import VPRNet
+            model = VPRNet()
+            model = torch.nn.DataParallel(model)
+            ckpt = torch.load(local_weight, map_location="cpu", weights_only=False)
+            state_dict = ckpt["model_state_dict"] if "model_state_dict" in ckpt else ckpt
+            model.load_state_dict(state_dict)
+        else:
+            model = torch.hub.load('Tong-Jin01/EDTformer', 'EDTformer')
         model = ResizingWrapper(model, resize_type="dino_v2_resize")
 
     elif method == "qaa":

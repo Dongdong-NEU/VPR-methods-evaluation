@@ -298,12 +298,18 @@ def get_boq(backbone: Literal['ResNet50', 'Dinov2',] = "ResNet50", descriptors_d
         aggregator=aggregator
     )
 
-    model.load_state_dict(
-        torch.hub.load_state_dict_from_url(
-            MODEL_URLS[f"{backbone}_{descriptors_dimension}"],
-            map_location=torch.device('cpu'),
-
-        ), strict=False
-    )
+    import os
+    model_key = f"{backbone}_{descriptors_dimension}"
+    local_path = f"trained_models/boq/{model_key.lower().replace('resnet50', 'resnet50')}.pth"
+    alt_local = f"trained_models/boq/{os.path.basename(MODEL_URLS[model_key])}"
+    if os.path.exists(local_path):
+        state_dict = torch.load(local_path, map_location="cpu")
+    elif os.path.exists(alt_local):
+        state_dict = torch.load(alt_local, map_location="cpu")
+    else:
+        state_dict = torch.hub.load_state_dict_from_url(
+            MODEL_URLS[model_key], map_location="cpu",
+        )
+    model.load_state_dict(state_dict, strict=False)
     model.eval()
     return model

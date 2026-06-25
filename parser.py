@@ -51,6 +51,10 @@ def parse_arguments():
         help="_",
     )
     parser.add_argument("--descriptors_dimension", type=int, default=None, help="_")
+    parser.add_argument(
+        "--checkpoint", type=str, default=None,
+        help="path to a custom model checkpoint (.pth) to load instead of pretrained weights",
+    )
     parser.add_argument("--database_folder", type=str, default=None, help="path/to/database")
     parser.add_argument("--queries_folder", type=str, default=None, help="path/to/queries")
 

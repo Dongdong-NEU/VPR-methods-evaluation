@@ -127,7 +127,8 @@ def main(args):
     )
     logger.info(f"The outputs are being saved in {log_dir}")
 
-    model = vpr_models.get_model(args.method, args.backbone, args.descriptors_dimension)
+    model = vpr_models.get_model(args.method, args.backbone, args.descriptors_dimension,
+                                    checkpoint=getattr(args, 'checkpoint', None))
     model = model.eval().to(args.device)
 
     predictions_top_k = max(args.recall_values)

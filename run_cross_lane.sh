@@ -39,3 +39,15 @@ python3 main.py \
 #     --height_threshold=1.0 \
 #     --batch_size=64 \
 #     --log_dir=cross_lane_cosplace
+
+
+# python3 main.py \
+#     --method=eigenplaces \
+#     --backbone=ResNet50 \
+#     --descriptors_dimension=2048 \
+#     --cross_lane_folder="/mnt/public-data/user/leizhang/EigenPlaces_data/dr_data_v1/不同车道数据/1070648457" \
+#     --camera=camera_1 \
+#     --use_custom_transform \
+#     --crop_width=1440 --crop_height=800 --final_scale=0.5 \
+#     --num_preds_to_save=3 \
+#     --log_dir=cross_lane_viz_all
